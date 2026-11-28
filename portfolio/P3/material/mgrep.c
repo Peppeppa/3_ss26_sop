@@ -126,7 +126,7 @@ void matcher_free(Matcher *m) { (void)m; }
 long grep_stream(FILE *in, const Matcher *m, FILE *out) {
   long line_number = 0;
   long match_count = 0;
-  char buffer[1024];
+  char buffer[512];
 
   while (!g_interrupted && fgets(buffer, sizeof(buffer), in) != NULL) {
     line_number++;
@@ -208,25 +208,21 @@ int main(int argc, char *argv[]) {
   long total_matches = 0;
   int error_flag = 0;
 
-  // Parse command line arguments
   if (parse_args(argc, argv, &opts) == -1) {
     fprintf(stderr, "Usage: mgrep [-i] [-n] [-c] [--] PATTERN [FILE...]\n");
     return 2;
   }
 
-  // Install signal handler
   if (install_sigint_handler() == -1) {
     perror("sigaction");
     return 2;
   }
 
-  // Prepare matcher
   if (matcher_init(&matcher, &opts) == -1) {
     fprintf(stderr, "Matcher initialization failed\n");
     return g_interrupted ? 130 : 2;
   }
 
-  // Read from stdin if no files are specified
   if (opts.first_file == argc) {
     long matches = grep_stream(stdin, &matcher, stdout);
 
@@ -238,7 +234,6 @@ int main(int argc, char *argv[]) {
     }
   } else {
 
-    // Process all specified files
     for (int i = opts.first_file; i < argc && !g_interrupted; i++) {
       FILE *file = fopen(argv[i], "r");
 
@@ -264,7 +259,6 @@ int main(int argc, char *argv[]) {
     }
   }
 
-  // Print total matches with -c
   if (opts.count_only == 1) {
     if (printf("%ld\n", total_matches) < 0) {
       error_flag = 1;
@@ -273,12 +267,10 @@ int main(int argc, char *argv[]) {
 
   matcher_free(&matcher);
 
-  // Flush buffered output
   if (fflush(stdout) == EOF) {
     error_flag = 1;
   }
 
-  // Determine exit code
   if (g_interrupted) {
     fprintf(stderr, "interrupted\n");
     return 130;
