@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include <string.h>
 // #include <type_traits>
+volatile sig_atomic_t g_interrupted = 0;
 
 int parse_args(int argc, char *argv[], Options *opts) {
   opts->ignore_case = 0;
@@ -118,4 +119,178 @@ int matcher_match(const Matcher *m, const char *line) {
   }
 
   return 0;
+}
+
+void matcher_free(Matcher *m) { (void)m; }
+
+long grep_stream(FILE *in, const Matcher *m, FILE *out) {
+  long line_number = 0;
+  long match_count = 0;
+  char buffer[1024];
+
+  while (!g_interrupted && fgets(buffer, sizeof(buffer), in) != NULL) {
+    line_number++;
+
+    char *newline = strchr(buffer, '\n');
+
+    if (newline != NULL) {
+      *newline = '\0';
+    }
+
+    int matched = matcher_match(m, buffer);
+
+    if (newline != NULL) {
+      *newline = '\n';
+    }
+
+    if (matched == 1) {
+      match_count++;
+
+      if (m->opts->count_only != 1) {
+        if (m->opts->numbers == 1) {
+          if (fprintf(out, "%ld:", line_number) < 0) {
+            return -1;
+          }
+        }
+
+        if (fprintf(out, "%s", buffer) < 0) {
+          return -1;
+        }
+      }
+    }
+    // innerer loop schaut auf ueberlaengenzeilenteile und auf eof
+    while (!g_interrupted && newline == NULL) {
+      if (fgets(buffer, sizeof(buffer), in) == NULL) {
+        break;
+      }
+
+      newline = strchr(buffer, '\n');
+
+      if (matched == 1 && m->opts->count_only != 1) {
+        if (fprintf(out, "%s", buffer) < 0) {
+          return -1;
+        }
+      }
+    }
+  }
+  if (ferror(in) && !g_interrupted) {
+    return -1;
+  }
+
+  return match_count;
+}
+
+static void sigint_handler(int signum) {
+  (void)signum;
+  g_interrupted = 1;
+}
+
+int install_sigint_handler(void) {
+  struct sigaction sa = {0};
+
+  sa.sa_handler = sigint_handler;
+  sa.sa_flags = 0;
+
+  if (sigemptyset(&sa.sa_mask) == -1) {
+    return -1;
+  }
+
+  if (sigaction(SIGINT, &sa, NULL) == -1) {
+    return -1;
+  }
+
+  return 0;
+}
+
+int main(int argc, char *argv[]) {
+  Options opts;
+  Matcher matcher;
+  long total_matches = 0;
+  int error_flag = 0;
+
+  // Parse command line arguments
+  if (parse_args(argc, argv, &opts) == -1) {
+    fprintf(stderr, "Usage: mgrep [-i] [-n] [-c] [--] PATTERN [FILE...]\n");
+    return 2;
+  }
+
+  // Install signal handler
+  if (install_sigint_handler() == -1) {
+    perror("sigaction");
+    return 2;
+  }
+
+  // Prepare matcher
+  if (matcher_init(&matcher, &opts) == -1) {
+    fprintf(stderr, "Matcher initialization failed\n");
+    return g_interrupted ? 130 : 2;
+  }
+
+  // Read from stdin if no files are specified
+  if (opts.first_file == argc) {
+    long matches = grep_stream(stdin, &matcher, stdout);
+
+    if (matches == -1) {
+      fprintf(stderr, "Stream error\n");
+      error_flag = 1;
+    } else {
+      total_matches += matches;
+    }
+  } else {
+
+    // Process all specified files
+    for (int i = opts.first_file; i < argc && !g_interrupted; i++) {
+      FILE *file = fopen(argv[i], "r");
+
+      if (file == NULL) {
+        perror(argv[i]);
+        error_flag = 1;
+        continue;
+      }
+
+      long matches = grep_stream(file, &matcher, stdout);
+
+      if (matches == -1) {
+        fprintf(stderr, "Stream error: %s\n", argv[i]);
+        error_flag = 1;
+      } else {
+        total_matches += matches;
+      }
+
+      if (fclose(file) == EOF) {
+        perror(argv[i]);
+        error_flag = 1;
+      }
+    }
+  }
+
+  // Print total matches with -c
+  if (opts.count_only == 1) {
+    if (printf("%ld\n", total_matches) < 0) {
+      error_flag = 1;
+    }
+  }
+
+  matcher_free(&matcher);
+
+  // Flush buffered output
+  if (fflush(stdout) == EOF) {
+    error_flag = 1;
+  }
+
+  // Determine exit code
+  if (g_interrupted) {
+    fprintf(stderr, "interrupted\n");
+    return 130;
+  }
+
+  if (error_flag == 1) {
+    return 2;
+  }
+
+  if (total_matches > 0) {
+    return 0;
+  }
+
+  return 1;
 }
