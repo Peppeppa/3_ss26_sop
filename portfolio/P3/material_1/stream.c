@@ -32,7 +32,11 @@ long grep_stream(FILE *in, const Matcher *m, FILE *out) {
     // innerer loop schaut auf ueberlaengenzeilenteile und auf eof
     while (!g_interrupted && newline == NULL) {
       if (fgets(buffer, sizeof(buffer), in) == NULL) {
-        break;
+        if (ferror(in) && !g_interrupted) {
+          return -1;
+        }
+
+        return match_count;
       }
       newline = strchr(buffer, '\n');
       if (matched == 1 && m->opts->count_only != 1) {
