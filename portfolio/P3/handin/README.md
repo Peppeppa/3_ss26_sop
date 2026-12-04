@@ -6,8 +6,8 @@ mgrep searches text files or standard input using a self-implemented matcher.
 The program is split into argument parsing, matching, stream processing,
 signal handling and the main function.
 
-The matcher first checks whether the pattern contains a start anchor (`^`)
-or an end anchor (`$`). These anchors determine the possible starting positions
+The matcher first checks whether the pattern contains a start Flag (`^`)
+or an end Flag (`$`). These anchors determine the possible starting positions
 in the line. At each position, the matcher compares the characters one by one.
 If a comparison fails, it tries the next possible position. A dot matches any
 single character, and with `-i` both characters are converted to lowercase
