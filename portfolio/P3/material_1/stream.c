@@ -4,7 +4,7 @@
 long grep_stream(FILE *in, const Matcher *m, FILE *out) {
   long line_number = 0;
   long match_count = 0;
-  char buffer[1024];
+  char buffer[512];
 
   while (!g_interrupted && fgets(buffer, sizeof(buffer), in) != NULL) {
     line_number++;
