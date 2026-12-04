@@ -9,12 +9,18 @@ int parse_args(int argc, char *argv[], Options *opts) {
   opts->first_file = argc;
 
   int i = 1;
+
+  // Process command line options until the pattern is reached
   while (i < argc && argv[i][0] == '-') {
+
+    // Stop parsing options after the end marker
     if (strcmp(argv[i], "--") == 0) {
       i++;
       break;
     }
     int j = 1;
+
+    // combined flags -> process chars seperately
     while (argv[i][j] != '\0') {
       switch (argv[i][j]) {
       case 'i':
@@ -37,6 +43,8 @@ int parse_args(int argc, char *argv[], Options *opts) {
   if (i >= argc) {
     return -1;
   }
+
+  // store search pattern and index of first input file
   opts->pattern = argv[i];
   opts->first_file = i + 1;
   return 0;

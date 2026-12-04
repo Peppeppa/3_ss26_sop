@@ -6,21 +6,23 @@ int main(int argc, char *argv[]) {
   long total_matches = 0;
   int error_flag = 0;
 
-  // Parse command line arguments
   if (parse_args(argc, argv, &opts) == -1) {
     fprintf(stderr, "Usage: mgrep [-i] [-n] [-c] [--] PATTERN [FILE...]\n");
     return 2;
   }
+
   // Install signal handler
   if (install_sigint_handler() == -1) {
     perror("sigaction");
     return 2;
   }
+
   // Prepare matcher
   if (matcher_init(&matcher, &opts) == -1) {
     fprintf(stderr, "Matcher initialization failed\n");
     return g_interrupted ? 130 : 2;
   }
+
   // Read from stdin if no files are specified
   if (opts.first_file == argc) {
     long matches = grep_stream(stdin, &matcher, stdout);
@@ -31,6 +33,7 @@ int main(int argc, char *argv[]) {
       total_matches += matches;
     }
   } else {
+
     // Process all specified files
     for (int i = opts.first_file; i < argc && !g_interrupted; i++) {
       FILE *file = fopen(argv[i], "r");

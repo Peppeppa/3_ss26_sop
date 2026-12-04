@@ -38,6 +38,8 @@ long grep_stream(FILE *in, const Matcher *m, FILE *out) {
 
         return match_count;
       }
+
+      // tmp remove \n before matching
       newline = strchr(buffer, '\n');
       if (matched == 1 && m->opts->count_only != 1) {
         if (fprintf(out, "%s", buffer) < 0) {
